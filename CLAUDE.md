@@ -113,6 +113,10 @@ Versions et périmètre : brief § 16. Version en cours : **v1** terminée et va
 5. **Lissage de la puissance** sur les 3 derniers coups (piste, non implémentée).
 6. **Rowerboard** (facultatif) : lui faire lire les exports `rower-session/1` (autre dépôt, prévu en v4) ; l'artefact Claude fait déjà office de dashboard.
 7. **Suite de la v2** : signaux sonores (`audio.js`), trait blanc de la barre = split moyen de l'intervalle en cours.
+8. **FC en direct (Polar Grit X2)**, à reprendre **rameur disponible** :
+   - **Vérifié le 2026-12-28** (nRF Connect sur le S23, exercice démarré sur la montre) : service Heart Rate `0x180D`, mesure `0x2A37` en NOTIFY, 75 bpm reçus, « Sensor Contact Not Supported ».
+   - **Non vérifié** : lecture depuis Chrome (Web Bluetooth), en même temps que le rameur. Déconnecter la montre de nRF Connect avant l'essai.
+   - **Première version proposée** (pas encore validée) : connexion de la montre facultative (sans elle, rien ne change), FC affichée sur l'écran de séance, **sans export**. L'ajouter au fichier demandera un nouveau schéma (`rower-session/2`) et une mise à jour du dashboard.
 
 ## Questions en suspens
 - Chrono de la PWA ≈ 70 s de moins que l'écran du S4 sur la séance du 18/11 (split moyen 2:09,5 contre ≈ 2:26) : pause automatique trop précoce en rame lente ? Cause non établie, trames brutes non conservées ([docs/S4-OBSERVATIONS.md](docs/S4-OBSERVATIONS.md)).
