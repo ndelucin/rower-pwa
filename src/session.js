@@ -40,10 +40,11 @@ const initialState = () => ({
   strokeDist: null, // distance at the last stroke
   prev: null, // { e, d }: last (elapsed s, active distance m) point while active, for sample interpolation
   samples: [],
+  hr: { sum: 0, n: 0, max: null }, // heart rate (optional watch): kept out of `samples`, which are exported
 });
 
 export function createSession({ restore } = {}) {
-  const s = restore ? structuredClone(restore) : initialState();
+  const s = restore ? { ...initialState(), ...structuredClone(restore) } : initialState(); // a backup may predate a field
 
   const elapsedMs = () => s.activeMs + (s.status === 'active' ? s.lastNow - s.segStart : 0);
   const activeDistance = () => s.activeDist + (s.status === 'active' ? s.distance - s.segStartDist : 0);
@@ -79,6 +80,7 @@ export function createSession({ restore } = {}) {
         spm: values.strokeRate ?? null,
         strokes: s.strokes,
       });
+      if (values.heartRate != null) { s.hr.sum += values.heartRate; s.hr.n += 1; }
     }
     s.prev = { e, d };
   }
@@ -125,6 +127,8 @@ export function createSession({ restore } = {}) {
         s.status = 'paused';
       }
       if (s.status === 'active') addSamples(values);
+      // Mean while rowing, but the maximum also counts pauses: the heart often peaks just after the effort.
+      if (s.status !== 'waiting' && values.heartRate != null) s.hr.max = Math.max(s.hr.max ?? 0, values.heartRate);
       return api.snapshot();
     },
 
@@ -183,6 +187,8 @@ export function createSession({ restore } = {}) {
         avgSplit: avgSplit(duration, activeDist),
         avgPower: mean('w'),
         avgSpm: mean('spm'),
+        avgHr: s.hr.n ? s.hr.sum / s.hr.n : null,
+        maxHr: s.hr.max,
         best500: best500([{ t: 0, d: 0 }, ...s.samples, { t: duration, d: activeDist }]),
         samples: s.samples.map((x) => ({ ...x })),
       };

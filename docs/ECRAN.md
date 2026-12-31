@@ -69,25 +69,33 @@ La couleur porte l'information, les boutons restent neutres (blanc cassé `#e8ed
 ## Barre de split
 - Échelle **fixe**, de **2:30 à gauche à 1:50 à droite**, centrée sur 2:10 : vers la droite = plus vite. Bornes choisies d'après les 10 séances de rowerboard (sept.–nov. 2026 : médiane 2:08, 90 % du temps entre 1:55 et 2:28). C'est une constante, à décaler quand l'allure habituelle approchera 1:55–2:00.
 - **Curseur** = split instantané **lissé** (voir « Lissage ») : un **rectangle étroit** lumineux, qui dépasse de la barre (pas un disque).
-- **Losange blanc ◆** = split moyen (de la séance en libre ; de l'intervalle en cours en programme), posé **sur** la barre, au-dessus du curseur. Choisi sur rendu à l'échelle (variantes triangle ▼ au-dessus, losange, pastille avec valeur) : il ne coûte aucune hauteur, alors qu'un triangle au-dessus de la barre aurait rétréci l'anneau d'environ 5 %, et sa forme se distingue du rectangle bleu.
-- Hors échelle : le curseur et le losange restent collés au bord, avec **◀** ou **▶**.
-- Pas d'allure instantanée (arrêt, pause) : le curseur disparaît, le losange de moyenne reste.
+- **Bulle blanche aplatie, translucide** (10 × 4,8 `--u`, blanc à 50 %, sans contour ni texte ; remplace le losange ◆ depuis le 2026-12-31) = split moyen (de la séance en libre ; de l'intervalle en cours en programme), posé **sur** la barre, **sous le curseur** : l'allure instantanée passe toujours devant. Posé sur la barre, ce repère ne coûte aucune hauteur, alors qu'un triangle au-dessus de la barre aurait rétréci l'anneau d'environ 5 %, et sa forme se distingue du rectangle bleu.
+- Hors échelle : le curseur et la bulle restent collés au bord, avec **◀** ou **▶**.
+- Pas d'allure instantanée (arrêt, pause) : le curseur disparaît, la bulle de moyenne reste.
 - Programmes (v2) : **zone cible jaune** (couleur de l'effort) pendant les efforts. Le vert est réservé à la récupération.
 
 ## Sélection de la séance (écran racine, remplace l'accueil)
 Maquette : [maquette-cinematique.html](maquette-cinematique.html). **Plus d'écran d'accueil** : l'appli s'ouvre directement sur « Sélectionner la séance », rameur non connecté. **Tout est en paysage** (manifeste `orientation: landscape` ; en onglet Chrome non installé, « Tourne le téléphone en paysage » s'affiche en portrait).
 - **Panneau de gauche** :
   - en haut, le nom **RowerMonitor** en grand (8,5 `--u` ; « Rower » demi-gras blanc, « Monitor » fin bleu) et, **centré dessous, le logo** en grand aussi (38 × 19 `--u` ; ligne de battement de cœur, en SVG dans la page) ;
-  - en bas, **sous l'axe médian**, le titre « Sélectionner la séance » et, dessous, un **bouton discret de connexion** : « ⌁ Connecter » → « Recherche… » (atténué) → « ✓ Connecté » (un appui **déconnecte**, ce qui libère le S4 pour une autre appli) ;
+  - en bas, **sous l'axe médian**, le titre « Sélectionner la séance » et, dessous, **deux boutons discrets de connexion** côte à côte : « ⌁ Rameur » (atténué pendant la recherche) → « ✓ Rameur » (un appui **déconnecte**, ce qui libère le S4 pour une autre appli), et « ♡ Montre », facultatif (voir « Fréquence cardiaque ») ;
   - sous le bouton, **une ligne de message** en jaune, deux lignes réservées pour que le texte ne décale jamais la mise en page : « S4 non détecté » (toutes les causes d'échec ; le détail reste dans le journal `window.__rower.events`), « Séance enregistrée. Fichier partagé. », « Bluetooth indisponible » ;
   - tout en bas à gauche, un lien discret **« Information »** : il affiche, dans une **notification** temporaire (4 s, ou jusqu'à un appui), le numéro de build (« build 50 · 20/11 19:22 »). Le build n'est plus affiché en permanence.
 - **Tuiles** (Libre, Durée, Distance, Intervalles) : **grisées tant que le rameur n'est pas connecté**.
-- **Pas de point vert de connexion** (à peine visible sur le S23) : l'état est écrit (« ✓ Connecté »). Seul le bandeau rouge « Reconnexion… » signale une coupure en séance.
+- **Pas de point vert de connexion** (à peine visible sur le S23) : l'état est écrit (« ✓ Rameur »). Seul le bandeau rouge « Reconnexion… » signale une coupure en séance.
 - **Titres sous l'axe médian** : sur cet écran, sur le sélecteur circulaire et sur la liste des programmes, le haut du titre reste sous le milieu de l'écran ; logo ou bouton « ‹ Retour » en haut, titre et icône groupés en bas.
-- Le **sélecteur Bluetooth de Chrome** (fenêtre « … tente de s'associer ») ne peut être ni stylé ni évité par une page. « Connecter » essaie d'abord le rameur déjà autorisé (`navigator.bluetooth.getDevices()`) ; si ça échoue, le sélecteur s'ouvre. **Sur le S23, `getDevices()` demande d'activer `chrome://flags/#enable-web-bluetooth-new-permissions-backend`** ; la 1ʳᵉ connexion après activation passe par le sélecteur.
-- Parcours : Connecter → tuiles actives → choix de la séance → écran de séance en attente du premier coup. **Avant le premier coup, un seul bouton « ‹ Retour »** (le même que sur les autres écrans, au centre bas de l'anneau, marges égales avec le texte au-dessus et le bord de l'anneau) ramène à la sélection, sans bilan, rameur toujours connecté. Après un bilan (Enregistrer ou Ignorer), retour à la sélection, **rameur toujours connecté** pour enchaîner deux séances.
+- Le **sélecteur Bluetooth de Chrome** (fenêtre « … tente de s'associer ») ne peut être ni stylé ni évité par une page. « Rameur » essaie d'abord le rameur déjà autorisé (`navigator.bluetooth.getDevices()`) ; si ça échoue, le sélecteur s'ouvre. **Sur le S23, `getDevices()` demande d'activer `chrome://flags/#enable-web-bluetooth-new-permissions-backend`** ; la 1ʳᵉ connexion après activation passe par le sélecteur.
+- Parcours : Rameur → tuiles actives → choix de la séance → écran de séance en attente du premier coup. **Avant le premier coup, un seul bouton « ‹ Retour »** (le même que sur les autres écrans, au centre bas de l'anneau, marges égales avec le texte au-dessus et le bord de l'anneau) ramène à la sélection, sans bilan, rameur toujours connecté. Après un bilan (Enregistrer ou Ignorer), retour à la sélection, **rameur toujours connecté** pour enchaîner deux séances.
 - Les boutons du **simulateur** n'apparaissent qu'avec `?dev` dans l'adresse (en haut à droite de la sélection).
 - Geste Retour d'Android sur cet écran : il quitte l'appli (écran racine ; la connexion Bluetooth est perdue, rien à sauver).
+
+## Fréquence cardiaque (montre facultative, décidé le 2026-12-31)
+Montre ou ceinture au standard Bluetooth Heart Rate (`src/hr.js`). **Sans montre, les écrans de séance et le bilan ne changent pas** ; les tuiles ne dépendent que du rameur.
+- **Bouton « ♡ Montre »** à côté de « Rameur » : « Valide sur la montre » pendant la connexion, puis la **FC en direct** (« ♥ 72 »), qui prouve que les mesures arrivent. Un appui déconnecte. Échec : « Montre non détectée ». Une seule connexion à la fois : l'autre bouton est inactif pendant la recherche.
+- **Pendant l'effort** : « ♥ 137 » dans le **bas de l'anneau** (13 `--u`), place vide à ce moment-là. Cœur rose `#ff7a9c`, chiffre blanc. Écartés : une 3ᵉ valeur à droite (réduisait les trois de 20 %) et le remplacement de la cadence.
+- **En pause et avant le premier coup : pas de FC** (⏸ ou « ‹ Retour » occupe la place ; les deux ensemble étaient trop serrés).
+- **Montre muette depuis 5 s** : `♥ --` en gris. Une association échouée fige la FC sans événement de déconnexion : on n'affiche jamais une valeur périmée.
+- **Bilan** : « ♥ 142 · max 161 ». Moyenne en ramant ; maximum pauses comprises (la FC culmine souvent juste après l'effort). **À l'écran seulement** : ni dans le fichier exporté (`rower-session/1` inchangé), ni dans l'historique local.
 
 ## Séance libre (v1)
 - Anneau = **distance parcourue / 2000 m** (distance de référence en aviron) ; au-delà, il recommence un tour tous les 2000 m.
@@ -117,6 +125,6 @@ Maquette : [maquette-cinematique.html](maquette-cinematique.html). **Plus d'écr
 - **Fond teinté** selon la phase (jaune sombre en effort, vert sombre en récup, bleu sombre à l'échauffement et au retour au calme) pour la vision périphérique.
 - Pas de cadence cible affichée sous la cadence (décision du 2026-11-20 : ces chiffres ne parlent pas à un débutant) ; seule la zone cible jaune de la barre de split reste.
 - Pas de pause automatique pendant les récupérations (s'arrêter y est normal). **Implémentation** : le programme tourne sur l'horloge murale de la séance (`wallElapsed`, du premier coup à maintenant, pauses comprises), pas sur le chrono de séance ; la récupération dure donc ses 60 s que le rameur continue ou s'arrête. La séance date toujours ses arrêts en interne (moyennes justes) mais l'écran de programme ne montre jamais « EN PAUSE » ; le bouton ⏸ apparaît en attente et quand la séance est en arrêt, et sert de sortie.
-- Limite connue : le losange blanc de la barre est le split moyen de toute la séance, pas encore celui de l'intervalle en cours.
+- Limite connue : la bulle blanche de la barre est le split moyen de toute la séance, pas encore celui de l'intervalle en cours.
 - Fin automatique à la fin du programme, même bilan.
 - Point à vérifier sur le téléphone : les arcs à venir, très estompés, se distinguent mal.

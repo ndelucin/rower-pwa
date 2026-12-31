@@ -15,20 +15,25 @@ const TITLE = { duration: 'une durée', distance: 'une distance' };
 const LOGO = '<svg viewBox="0 0 64 32" aria-hidden="true"><defs><linearGradient id="ecg" x1="0" x2="1"><stop offset="0" stop-color="#4fc3f7" stop-opacity="0"/><stop offset=".25" stop-color="#4fc3f7"/><stop offset=".75" stop-color="#4fc3f7"/><stop offset="1" stop-color="#4fc3f7" stop-opacity="0"/></linearGradient></defs><path d="M1 18H13L16.5 14.5L19.5 18H25L29 4L35 30L39 18H45L48.5 13.5L52 18H63" fill="none" stroke="url(#ecg)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /**
- * The root screen "Sélectionner la séance": name and logo, a discreet connection button under the title and the
+ * The root screen "Sélectionner la séance": name and logo, two discreet connection buttons under the title (rower, optional watch) and the
  * four tiles (Libre, Durée, Distance, Intervalles), greyed until the rower is connected.
- * onPick('free' | 'duration' | 'distance' | 'intervals'), onConnect(), onDisconnect() (a tap on « ✓ Connecté »),
+ * The tiles depend on the rower only.
+ * onPick('free' | 'duration' | 'distance' | 'intervals'), onConnect(), onDisconnect() (a tap on « ✓ Rameur »), onWatchConnect(), onWatchDisconnect(),
  * onInfo() (the discreet « Information » link: the app shows the build in a short notification).
- * Returns { update({ link, message, available }) }: link = 'off' | 'searching' | 'on', message = one short line
+ * Returns { update({ link, watch, bpm, message, available }) }: link, watch = 'off' | 'searching' | 'on', bpm = live heart rate
+ * shown on the watch button (null: silent), message = one short line
  * under the button (yellow), available = false when Web Bluetooth is missing (the button is disabled).
  */
-export function mountChoice(el, { onPick, onConnect, onDisconnect, onInfo }) {
+export function mountChoice(el, { onPick, onConnect, onDisconnect, onWatchConnect, onWatchDisconnect, onInfo }) {
   el.innerHTML = `
     <div class="side">
       <div class="brand"><h1 class="wordmark"><b>Rower</b><span>Monitor</span></h1>${LOGO}</div>
       <div>
         <h2>Sélectionner<br>la séance</h2>
-        <button type="button" class="conn-btn" data-conn></button>
+        <div class="conn-pair">
+          <button type="button" class="conn-btn" data-conn></button>
+          <button type="button" class="conn-btn" data-watch></button>
+        </div>
         <p class="start-msg" role="status" data-msg></p>
       </div>
     </div>
@@ -40,18 +45,30 @@ export function mountChoice(el, { onPick, onConnect, onDisconnect, onInfo }) {
       <button type="button" class="tile" data-pick="intervals"><i class="intv">${INTERVAL_ICON}</i><b>Intervalles</b><span>programmes</span></button>
     </div>`;
   const conn = el.querySelector('[data-conn]');
+  const watchBtn = el.querySelector('[data-watch]');
   const msg = el.querySelector('[data-msg]');
   const tiles = [...el.querySelectorAll('[data-pick]')];
   let link = 'off';
+  let watch = 'off';
   el.querySelector('[data-info]').addEventListener('click', () => onInfo?.());
   conn.addEventListener('click', () => (link === 'on' ? onDisconnect?.() : onConnect?.()));
+  watchBtn.addEventListener('click', () => (watch === 'on' ? onWatchDisconnect?.() : onWatchConnect?.()));
+  const draw = (btn, state, html, label, disabled) => {
+    btn.className = `conn-btn${state === 'on' ? ' on' : state === 'searching' ? ' busy' : ''}`;
+    if (btn.dataset.html !== html) { btn.innerHTML = html; btn.dataset.html = html; }
+    btn.setAttribute('aria-label', label);
+    btn.disabled = disabled;
+  };
   tiles.forEach((b) => b.addEventListener('click', () => onPick?.(b.dataset.pick)));
   return {
-    update({ link: next = 'off', message = '', available = true } = {}) {
+    update({ link: next = 'off', watch: nextWatch = 'off', bpm = null, message = '', available = true } = {}) {
       link = next;
-      conn.className = `conn-btn${link === 'on' ? ' on' : link === 'searching' ? ' busy' : ''}`;
-      conn.innerHTML = link === 'on' ? '<i>✓</i> Connecté' : `⌁ ${link === 'searching' ? 'Recherche…' : 'Connecter'}`;
-      conn.disabled = link === 'searching' || (link === 'off' && !available);
+      watch = nextWatch;
+      // One device at a time: Chrome opens a single chooser, and Android handles parallel connections badly.
+      const busy = link === 'searching' || watch === 'searching' || !available;
+      const action = (state) => (state === 'on' ? 'connecté, toucher pour déconnecter' : state === 'searching' ? 'connexion en cours' : 'connecter');
+      draw(conn, link, link === 'on' ? '<i>✓</i> Rameur' : '⌁ Rameur', `Rameur : ${action(link)}`, link !== 'on' && busy);
+      draw(watchBtn, watch, watch === 'on' ? `<i class="hr-ico">♥</i> ${bpm ?? '--'}` : '♡ Montre', `Montre : ${action(watch)}`, watch !== 'on' && busy);
       msg.textContent = message;
       tiles.forEach((b) => { b.disabled = link !== 'on'; });
     },

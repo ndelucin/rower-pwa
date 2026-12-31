@@ -1,4 +1,5 @@
 // Real rower over Web Bluetooth: S4 BLE module, FTMS service 0x1826, Rower Data 0x2AD1 (NOTIFY).
+// Also carries the heart rate link (src/hr.js), with another service and characteristic.
 // Exposes the same data-source contract as sim.js (see CLAUDE.md):
 //   EventTarget + connect() / disconnect(), events 'status' and 'data' (DataView), plus 'log' (string).
 // v1 only listens: the Control Point (0x2AD9) is deliberately not used (brief § 5).
@@ -12,9 +13,9 @@
 export const FTMS_SERVICE = 0x1826;
 export const ROWER_DATA = 0x2ad1;
 
-// After a failed direct attempt, the next connect() opens the chooser. Module-level: the app creates
-// a new source on each tap of "Connecter".
-let skipKnown = false;
+// Services whose direct attempt failed: their next connect() opens the chooser. Module-level: the app creates
+// a new source on each tap of the connection button.
+const skipKnown = new Set();
 
 export function isBleAvailable(bluetooth = globalThis.navigator?.bluetooth) {
   return !!bluetooth;
@@ -23,11 +24,21 @@ export function isBleAvailable(bluetooth = globalThis.navigator?.bluetooth) {
 /**
  * @param {object} opts
  * @param {string} opts.namePrefix   advertised name prefix ("S4 BLE 50")
+ * @param {number} opts.service      GATT service, and its notified `characteristic`
+ * @param {Array}  opts.filters      filters of the device chooser
+ * @param {function} opts.isKnown    (device) -> is this already allowed device the one we want?
+ * @param {number} opts.attachTimeoutMs  limit of one connection attempt (default: none)
  * @param {object} opts.bluetooth    navigator.bluetooth (injectable for tests)
  * @param {number} opts.maxRetryMs   cap of the reconnection back-off
  */
 export function createBleSource({
   namePrefix = 'S4 BLE',
+  service: serviceId = FTMS_SERVICE,
+  characteristic: characteristicId = ROWER_DATA,
+  // Two filters (OR): by name, or by service, since we do not know whether 0x1826 is advertised.
+  filters = [{ namePrefix }, { services: [serviceId] }],
+  isKnown = (d) => d.name?.startsWith(namePrefix),
+  attachTimeoutMs = Infinity,
   bluetooth = globalThis.navigator?.bluetooth,
   userActivation = globalThis.navigator?.userActivation,
   maxRetryMs = 10000,
@@ -51,7 +62,7 @@ export function createBleSource({
     emit('data', new DataView(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength)));
   };
 
-  async function attach() {
+  async function attachNow() {
     const d = device;
     const gen = generation;
     // A direct attempt abandoned on timeout, or one in flight when disconnect() was called, may finish
@@ -61,15 +72,31 @@ export function createBleSource({
     const server = await d.gatt.connect();
     check();
     log('GATT connecté');
-    const service = await server.getPrimaryService(FTMS_SERVICE);
-    const rowerData = await service.getCharacteristic(ROWER_DATA);
+    const service = await server.getPrimaryService(serviceId);
+    const notified = await service.getCharacteristic(characteristicId);
     check();
-    rowerData.addEventListener('characteristicvaluechanged', onValue);
-    await rowerData.startNotifications();
+    notified.addEventListener('characteristicvaluechanged', onValue);
+    await notified.startNotifications();
     check();
-    log('abonné à Rower Data 0x2AD1');
+    log(`abonné à 0x${characteristicId.toString(16).toUpperCase()}`);
     retry = 0;
     emit('status', 'connected');
+  }
+
+  async function attach() {
+    if (attachTimeoutMs === Infinity) return attachNow();
+    const d = device;
+    const gen = generation;
+    try {
+      return await withTimeout(attachNow(), attachTimeoutMs);
+    } catch (err) {
+      // Same generation only: an attempt already abandoned must not cut the link made since then.
+      if (err.name === 'TimeoutError' && gen === generation) {
+        generation += 1; // the hung attempt may complete later: it must not take over
+        d.gatt?.disconnect?.();
+      }
+      throw err;
+    }
   }
 
   function scheduleReconnect() {
@@ -113,14 +140,14 @@ export function createBleSource({
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
   };
 
-  /** A rower this site is already allowed to use, without the chooser; null if none or unsupported. */
+  /** A device this site is already allowed to use, without the chooser; null if none or unsupported. */
   async function knownRower() {
-    if (skipKnown) { log('getDevices ignoré (geste expiré au dernier essai)'); return null; }
+    if (skipKnown.has(serviceId)) { log('getDevices ignoré (geste expiré au dernier essai)'); return null; }
     if (typeof bluetooth.getDevices !== 'function') { log('getDevices indisponible dans ce Chrome'); return null; }
     try {
       const devices = await bluetooth.getDevices();
       log(`getDevices : ${devices.length} appareil(s) autorisé(s)`);
-      return devices.find((d) => d.name?.startsWith(namePrefix)) ?? null;
+      return devices.find(isKnown) ?? null;
     } catch (err) {
       log(`getDevices a échoué : ${err.name} ${err.message}`);
       return null;
@@ -135,7 +162,7 @@ export function createBleSource({
     if (!device) {
       const known = await knownRower();
       if (known) {
-        log(`rameur déjà autorisé : ${known.name}, connexion directe`);
+        log(`appareil déjà autorisé : ${known.name}, connexion directe`);
         use(known);
         try {
           await withTimeout(attach(), knownTimeoutMs);
@@ -149,18 +176,17 @@ export function createBleSource({
           emit('status', 'disconnected');
           // The chooser needs a user gesture that may have expired while we waited.
           if (userActivation && !userActivation.isActive) {
-            skipKnown = true;
+            skipKnown.add(serviceId);
             wanted = false;
             throw Object.assign(new Error('nouveau geste nécessaire pour ouvrir le sélecteur'), { name: 'GestureNeeded' });
           }
         }
       }
-      // Two filters (OR): by name, or by service, since we do not know whether 0x1826 is advertised.
       use(await bluetooth.requestDevice({
-        filters: [{ namePrefix }, { services: [FTMS_SERVICE] }],
-        optionalServices: [FTMS_SERVICE],
+        filters,
+        optionalServices: [serviceId],
       }));
-      skipKnown = false;
+      skipKnown.delete(serviceId);
       log(`appareil choisi : ${device.name}`);
     }
     try {

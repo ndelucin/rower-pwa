@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette FC · RowerMonitor</title>
+<!-- Mock-up: where to show the heart rate. The page is a gallery of iframes of itself (?s=screen&v=variant);
+     each frame uses the app's real stylesheet and layouts, with only the heart rate added on top.
+     Nothing here is used by the app. To be merged into maquette-cinematique.html once a variant is chosen. -->
+<script>
+  const params = new URLSearchParams(location.search);
+  const isFrame = params.has('s');
+  if (isFrame) document.write('<link rel="stylesheet" href="../src/ui/styles.css">');
+</script>
+<style>
+  /* Heart rate additions (candidates for styles.css) */
+  .hr-ico { color: #ff7a9c; font-style: normal; margin-right: .22em; }
+  .hr-off, .hr-off .hr-ico { color: var(--muted); }
+  .ring-hr { position: absolute; left: 50%; top: 79.3%; transform: translate(-50%, -50%); font-size: calc(13 * var(--u)); font-weight: 700; line-height: 1; white-space: nowrap; }
+  .ring-hr .hr-ico { font-size: .72em; vertical-align: .08em; }
+  .ring-hr.sum { font-size: calc(6 * var(--u)); font-weight: 600; top: 75%; }
+  .ring-hr small { font-size: .6em; font-weight: 400; color: var(--muted); }
+  .col3 .metric .value { font-size: calc(16 * var(--u)); }
+  .conn-pair { display: flex; gap: calc(1.6 * var(--u)); }
+  .conn-pair .conn-btn { white-space: nowrap; padding: .4em .8em; gap: .35em; }
+  .conn-pair .conn-btn.on .hr-ico { margin: 0; color: #ff7a9c; }
+
+  /* Gallery */
+  body.gallery { margin: 0; background: #06080c; color: #f3f6fa; font: 15px/1.5 system-ui, sans-serif; }
+  .gallery main { max-width: 1240px; margin: 0 auto; padding: 0 20px 40px; }
+  .gallery h1 { font-size: 22px; margin: 20px 0 4px; } .gallery h2 { font-size: 18px; margin: 32px 0 4px; }
+  .gallery p { color: #a5b0c0; margin: 0 0 12px; max-width: 75ch; }
+  .tools { position: sticky; top: 0; z-index: 2; background: #06080c; padding: 10px 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .tools button { font: inherit; min-height: 44px; color: #f3f6fa; background: #1c2431; border: 1px solid #2c3748; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+  .tools button[aria-pressed="true"] { background: #e8edf4; color: #0a0d12; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 20px; }
+  figure { margin: 0; } figcaption { margin-top: 6px; color: #a5b0c0; }
+  .shot { overflow: hidden; border: 1px solid #2a3547; border-radius: 14px; }
+  .shot iframe { border: 0; width: 780px; display: block; transform-origin: 0 0; }
+</style>
+</head>
+<body>
+<script type="module">
+const HEART = '<i class="hr-ico">♥</i>';
+
+async function frame() {
+  const { LAYOUTS, mountLayout } = await import('../src/ui/layouts.js');
+  const { mountChoice } = await import('../src/ui/choice.js');
+  const { metricColumn } = await import('../src/ui/components.js');
+  const { formatNumber, formatDistance } = await import('../src/ui/format.js');
+  const s = params.get('s');
+  const v = params.get('v') ?? 'A';
+
+  if (s.startsWith('choice')) {
+    document.body.innerHTML = '<main class="choice"></main>';
+    const el = document.querySelector('main');
+    const state = {
+      'choice-off': { rower: 'off', watch: 'off' },
+      'choice-pair': { rower: 'on', watch: 'busy', message: 'Valide sur la montre' },
+      'choice-on': { rower: 'on', watch: 'on' },
+    }[s];
+    mountChoice(el, {}).update({ link: state.rower, message: state.message });
+    const pair = document.createElement('div');
+    pair.className = 'conn-pair';
+    el.querySelector('[data-watch]').remove(); // the app now has its own pair of buttons: replaced below
+    const btn = (st, off, on) => `<button class="conn-btn ${st === 'off' ? '' : st}">${st === 'on' ? on : off}</button>`;
+    pair.innerHTML = btn(state.rower, '⌁ Rameur', '<i>✓</i> Rameur')
+      + btn(state.watch, '♡ Montre', `${HEART} 72`);
+    el.querySelector('[data-conn]').replaceWith(pair);
+    return;
+  }
+
+  document.body.innerHTML = `<main class="screen">
+    <section class="zone-left" data-zone="left"></section><section class="zone-center" data-zone="center"></section>
+    <section class="zone-right" data-zone="right"></section><footer class="zone-bar" data-zone="bar"></footer>
+    <div class="zone-conn" data-zone="conn"></div></main>`;
+  const root = document.querySelector('main');
+  const summary = s === 'summary';
+  const paused = s === 'pause';
+  const bpm = { pause: '118', lost: '--', hiit: '158' }[s] ?? '137';
+  const goal = s === 'hiit' ? { kind: 'program', programId: '8x1' } : null;
+  const layout = summary ? LAYOUTS.summary({}) : LAYOUTS.session({ goal });
+  const model = {
+    status: 'connected',
+    values: { instPace: s === 'hiit' ? 123 : 128, instPower: s === 'hiit' ? 188 : 167, strokeRate: s === 'hiit' ? 27 : 22 },
+    session: summary
+      ? { duration: 1204, distance: 4702, avgSplit: 128, avgPower: 164, avgSpm: 22, best500: 121 }
+      : { status: paused ? 'paused' : 'running', elapsed: 754, displayElapsed: 754, wallElapsed: 515, distance: s === 'hiit' ? 1985 : 2945, avgSplit: 129 },
+  };
+  if (!summary && v !== 'A') {
+    const off = bpm === '--';
+    const cadence = { label: 'Cadence', unit: '/min', value: (m) => formatNumber(paused ? null : m.values.strokeRate) };
+    const distance = { label: 'Distance', unit: 'm', value: (m) => formatDistance(m.session.distance) };
+    const hr = { label: 'Cœur', unit: 'bpm', value: () => bpm };
+    layout.right = metricColumn(v === 'B' ? [cadence, distance, hr] : [hr, distance], { align: 'right' });
+    mountLayout(root, layout).update(model);
+    if (v === 'B') root.querySelector('.col-right').classList.add('col3');
+    const metric = root.querySelectorAll('.col-right .metric')[v === 'B' ? 2 : 0];
+    metric.querySelector('.label').innerHTML = `${HEART}Cœur`;
+    metric.classList.toggle('hr-off', off);
+    return;
+  }
+  mountLayout(root, layout).update(model);
+  if (paused) return; // decided: no heart rate while paused
+  const hr = document.createElement('div');
+  hr.className = `ring-hr${bpm === '--' ? ' hr-off' : ''}${summary ? ' sum' : ''}`;
+  hr.innerHTML = summary ? `${HEART}142 <small>· max</small> 161` : `${HEART}${bpm}`;
+  root.querySelector('.ring').append(hr);
+}
+
+function gallery() {
+  document.body.className = 'gallery';
+  document.body.innerHTML = `<main>
+    <h1>Où afficher la fréquence cardiaque ?</h1>
+    <p>Écrans réels de l'appli, au format du S23 en paysage, avec la FC ajoutée. Valeurs fictives. Sans montre connectée, les écrans de séance et le bilan restent exactement ceux d'aujourd'hui.</p>
+    <div class="tools">
+      <button data-v="A">A · dans l'anneau</button><button data-v="B">B · 3ᵉ valeur à droite</button><button data-v="C">C · remplace la cadence</button>
+      <button data-h="360">Plein écran 780 × 360</button><button data-h="300">Avec barre 780 × 300</button>
+    </div>
+    <h2>Pendant la séance</h2><p id="about"></p>
+    <div class="grid" data-screens="free:Séance libre|hiit:Intervalles, pendant un effort|pause:En pause|lost:La montre ne répond plus depuis 5 s : la valeur s'efface"></div>
+    <h2>Avant : connecter la montre</h2><p>Un second bouton, facultatif : les tuiles ne dépendent que du rameur.</p>
+    <div class="grid" data-screens="choice-off:Rien de connecté|choice-pair:Première association de la montre|choice-on:Tout est connecté : le bouton montre la FC en direct"></div>
+    <h2>Après : le bilan</h2><p>Moyenne et maximum, à l'écran seulement : rien n'est ajouté au fichier exporté.</p>
+    <div class="grid" data-screens="summary:Fin de séance"></div>
+  </main>`;
+  const about = {
+    A: 'Sous le chrono, là où l’anneau est vide pendant l’effort. Les quatre valeurs actuelles ne bougent pas. En pause, le bouton ⏸ reprend cette place et la FC disparaît.',
+    B: 'La FC s’ajoute sous la distance, toujours au même endroit, pause comprise. En échange, les trois valeurs de droite passent de 20 à 16 unités de haut.',
+    C: 'La FC prend la place de la cadence, à pleine taille. La cadence n’est plus visible pendant la séance.',
+  };
+  let v = 'A'; let h = 360;
+  const fit = () => document.querySelectorAll('.shot').forEach((box) => {
+    const k = box.clientWidth / 780;
+    box.firstChild.style.transform = `scale(${k})`;
+    box.firstChild.style.height = `${h}px`;
+    box.style.height = `${h * k}px`;
+  });
+  const draw = () => {
+    document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v));
+    document.querySelectorAll('[data-h]').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.h) === h));
+    document.getElementById('about').textContent = about[v];
+    document.querySelectorAll('[data-screens]').forEach((g) => {
+      g.innerHTML = g.dataset.screens.split('|').map((x) => {
+        const [id, text] = x.split(/:(.*)/s);
+        return `<figure><div class="shot"><iframe src="?s=${id}&v=${v}" title="${text}"></iframe></div><figcaption>${text}</figcaption></figure>`;
+      }).join('');
+    });
+    fit();
+  };
+  document.querySelector('.tools').onclick = (e) => {
+    if (e.target.dataset.v) v = e.target.dataset.v;
+    if (e.target.dataset.h) h = Number(e.target.dataset.h);
+    if (e.target.matches('button')) draw();
+  };
+  addEventListener('resize', fit);
+  draw();
+}
+if (isFrame) frame(); else gallery();
+</script>
+</body>
+</html>

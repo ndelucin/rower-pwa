@@ -27,6 +27,7 @@ src/  ftms.js          décodeur Rower Data (pur)
       ftms-encoder.js  encodeur de trames (simulateur, tests)
       sim.js           faux rameur (scénarios repos / continu / HIIT)
       ble.js           connexion Web Bluetooth + reconnexion
+      hr.js            FC d'une montre ou ceinture (facultative) : décodage, valeur périmée après 5 s, montre simulée ; connexion via ble.js
       activity.js      détection d'arrêt (attente / en cours / arrêt)
       smooth.js        lissage d'affichage : moyenne des 3 derniers coups (2 en programme), pur
       wakelock.js      écran maintenu allumé
@@ -49,7 +50,7 @@ scripts/  phone-eval.js  sim-demo.js  stamp-version.js  import-rowerboard.js (im
 
 ## Commandes
 - Serveur local : `python3 -m http.server 8080`, puis http://localhost:8080 (`?sw=1` active le service worker en local ; le panneau navigateur de l'app Claude refuse les service workers : tester dans Chrome).
-  - `?dev` affiche les boutons du simulateur sur l'écran de sélection ; `?sim=steady` (ou `hiit`, `startstop`, `rest`) démarre directement le simulateur ; `&speed=10` accélère (10 s simulées par seconde, mais l'horloge de séance reste réelle) ; `&mode=program&program=pyramide` démarre un programme d'intervalles (ids : `pyramide`, `6x1`, `8x1`, `4x2`, `4x4`, `3x6x30`) ; `&frames=full` envoie des trames entières (sans lui, le simulateur découpe en 20 octets et la séance reste « en attente »). Sans `?sim=`, `?mode=` ne fait rien : il faut le simulateur. `&mode=duration|distance&target=1200` (s) ou `2000` (m) démarre une séance à objectif, `&mode=choice` s'arrête sur l'écran de choix.
+  - `?dev` affiche les boutons du simulateur sur l'écran de sélection ; `?sim=steady` (ou `hiit`, `startstop`, `rest`) démarre directement le simulateur ; `&speed=10` accélère (10 s simulées par seconde, mais l'horloge de séance reste réelle) ; `&mode=program&program=pyramide` démarre un programme d'intervalles (ids : `pyramide`, `6x1`, `8x1`, `4x2`, `4x4`, `3x6x30`) ; `&frames=full` envoie des trames entières (sans lui, le simulateur découpe en 20 octets et la séance reste « en attente »). `&hr=1` ajoute une montre simulée (`&hr=mute` : muette après 8 s). Sans `?sim=`, `?mode=` ne fait rien : il faut le simulateur. `&mode=duration|distance&target=1200` (s) ou `2000` (m) démarre une séance à objectif, `&mode=choice` s'arrête sur l'écran de choix.
   - Maquette (une seule, cliquable, tous les écrans) : http://localhost:8080/docs/maquette-cinematique.html.
 - Tests : `npm test` (= `node --test test/*.test.js`, runner intégré à Node, sans dépendance). Trames de test : `encodeRowerData` (`src/ftms-encoder.js`) et `test/helpers.js`.
 - Numéro de build (lien « Information » de l'écran de sélection, en notification : « build 38 · 15/11 22:09 ») : `npm run stamp` l'écrit dans `src/version.js` (n° = nombre de commits + 1, + l'heure). **À lancer juste avant chaque commit** pour que le numéro affiché sur le téléphone soit celui du commit ; un crochet Git `pre-commit` peut le faire tout seul (non installé : le dossier `.git/hooks` n'est pas versionné).
@@ -113,10 +114,11 @@ Versions et périmètre : brief § 16. Version en cours : **v1** terminée et va
 5. **Lissage de la puissance** sur les 3 derniers coups (piste, non implémentée).
 6. **Rowerboard** (facultatif) : lui faire lire les exports `rower-session/1` (autre dépôt, prévu en v4) ; l'artefact Claude fait déjà office de dashboard.
 7. **Suite de la v2** : signaux sonores (`audio.js`), trait blanc de la barre = split moyen de l'intervalle en cours.
-8. **FC en direct (Polar Grit X2)**, à reprendre **rameur disponible** :
+8. **FC en direct (Polar Grit X2)** : codée et testée sous Node et au simulateur (2026-12-31), **à essayer sur le S23 avec la montre et le rameur** :
    - **Vérifié le 2026-12-28** (nRF Connect sur le S23, exercice démarré sur la montre) : service Heart Rate `0x180D`, mesure `0x2A37` en NOTIFY, 75 bpm reçus, « Sensor Contact Not Supported ».
-   - **Non vérifié** : lecture depuis Chrome (Web Bluetooth), en même temps que le rameur. Déconnecter la montre de nRF Connect avant l'essai.
-   - **Première version proposée** (pas encore validée) : connexion de la montre facultative (sans elle, rien ne change), FC affichée sur l'écran de séance, **sans export**. L'ajouter au fichier demandera un nouveau schéma (`rower-session/2`) et une mise à jour du dashboard.
+   - **Vérifié le 2026-12-31** (page d'essai [docs/test-ble.html](docs/test-ble.html)) : Chrome reçoit la FC **et** les données du rameur en même temps (montre connectée en premier, puis rameur ; 137 bpm et 432 m à l'écran).
+   - La montre demande une **association** à la première connexion : tant qu'elle échouait (« Impossible d'associer »), la FC s'arrêtait après quelques secondes **sans événement `disconnected`** ; une fois « Association terminée », elle tient. L'appli efface donc la FC après 5 s sans mesure.
+   - **Première version** ([docs/ECRAN.md](docs/ECRAN.md), « Fréquence cardiaque ») : montre facultative, FC dans l'anneau pendant l'effort (pas en pause), moyenne et max au bilan, **ni export ni historique**. [docs/maquette-cinematique.html](docs/maquette-cinematique.html) ne montre pas encore la FC ; variantes comparées dans [docs/maquette-fc.html](docs/maquette-fc.html). L'ajouter au fichier demandera un nouveau schéma (`rower-session/2`) et une mise à jour du dashboard.
 
 ## Questions en suspens
 - Chrono de la PWA ≈ 70 s de moins que l'écran du S4 sur la séance du 18/11 (split moyen 2:09,5 contre ≈ 2:26) : pause automatique trop précoce en rame lente ? Cause non établie, trames brutes non conservées ([docs/S4-OBSERVATIONS.md](docs/S4-OBSERVATIONS.md)).

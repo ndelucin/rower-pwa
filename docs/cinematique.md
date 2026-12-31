@@ -7,7 +7,7 @@ Relevé du 2026-11-18, fait en relisant `src/app.js`, `src/session.js`, `src/ble
 
 | Écran | États | Où c'est géré |
 |---|---|---|
-| Sélection de la séance (racine) | rameur non connecté (tuiles grisées) · recherche · connecté (« ✓ Connecté ») ; message court sous le bouton (« S4 non détecté », « Séance enregistrée. »…) | `showChoice`, `mountChoice` (`ui/choice.js`), `startRower`, `disconnectRower` |
+| Sélection de la séance (racine) | rameur non connecté (tuiles grisées) · recherche · connecté (« ✓ Rameur ») ; bouton « ♡ Montre » facultatif, sans effet sur le parcours ([ECRAN.md](ECRAN.md), « Fréquence cardiaque ») ; message court sous le bouton (« S4 non détecté », « Séance enregistrée. »…) | `showChoice`, `mountChoice` (`ui/choice.js`), `startRower`, `disconnectRower` |
 | Sélecteur durée / distance, liste des programmes | valeur choisie · programme choisi | `showPicker`, `showPrograms` |
 | Séance | `waiting` (bouton « ‹ Retour ») · `active` · `paused` (bouton ⏸) ; en plus, **connexion** `connected` / `disconnected` (bandeau) | `startSession`, `session.js`, `bindSource` |
 | Bilan | normal · issu d'une séance interrompue | `showSummary`, `showInterrupted` |
@@ -21,10 +21,10 @@ stateDiagram-v2
     [*] --> Selection : lancement (rameur non connecté)
     [*] --> BilanInterrompu : lancement + copie de secours trouvée
 
-    Selection --> Recherche : appui Connecter
+    Selection --> Recherche : appui Rameur
     Recherche --> Selection : « S4 non détecté » (message)
-    Recherche --> Selection : connecté (« ✓ Connecté », tuiles actives)
-    Selection --> Selection : appui « ✓ Connecté » (déconnecte)
+    Recherche --> Selection : connecté (« ✓ Rameur », tuiles actives)
+    Selection --> Selection : appui « ✓ Rameur » (déconnecte)
     Selection --> Selecteur : tuile Durée / Distance / Intervalles
     Selecteur --> Selection : ‹ Retour
 
@@ -53,10 +53,10 @@ Remarque : en attente, un crash retombe sur la **sélection** (`saveDraft` n'éc
 
 | Événement | Transition | Effets de bord |
 |---|---|---|
-| Appui Connecter | Sélection → Recherche | `connecting = true`, bouton « Recherche… » atténué, tuiles grisées ; `getDevices()` (5 s max) puis sélecteur Chrome |
-| Rameur trouvé | Recherche → Sélection connectée | « ✓ Connecté », tuiles actives, paysage redemandé (`lockLandscape`), écran maintenu allumé seulement en séance |
+| Appui Rameur | Sélection → Recherche | `connecting = true`, bouton atténué, tuiles grisées ; `getDevices()` (5 s max) puis sélecteur Chrome |
+| Rameur trouvé | Recherche → Sélection connectée | « ✓ Rameur », tuiles actives, paysage redemandé (`lockLandscape`), écran maintenu allumé seulement en séance |
 | Rameur introuvable | Recherche → Sélection | message court « S4 non détecté » (toutes les causes), détail dans le journal, `disconnect()` pour ne pas laisser de lien fantôme |
-| Appui « ✓ Connecté » | Connecté → non connecté | `source.disconnect()` : le S4 est libéré pour une autre appli |
+| Appui « ✓ Rameur » | Connecté → non connecté | `source.disconnect()` : le S4 est libéré pour une autre appli |
 | ‹ Retour (attente) | Attente → Sélection | copie de secours supprimée, **rameur toujours connecté**, pas de bilan ; ignoré si le premier coup est arrivé entre-temps |
 | 1er coup | Attente → En cours | chrono lancé, distance et coups comptés à partir de là |
 | Arrêt ≈ 4 s | En cours → Pause | pause **datée du dernier coup**, chrono affiché figé, ⏸ visible |

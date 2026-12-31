@@ -75,6 +75,17 @@ export function centre(goal) {
   };
 }
 
+// Heart rate in the ring, only with a watch and only while rowing: before the first stroke « ‹ Retour » and while
+// paused ⏸ take that place (showing both was too cramped).
+export function sessionHeart(m) {
+  if (!m.heart || sessionOf(m).status !== 'active') return null;
+  return { text: formatNumber(m.heart.bpm), off: m.heart.bpm == null };
+}
+export function summaryHeart(m) {
+  const { avgHr, maxHr } = sessionOf(m);
+  return avgHr == null ? null : { text: `${formatNumber(avgHr)} · max ${formatNumber(maxHr)}`, size: 'sum' };
+}
+
 // Target zone of the split bar: only during an effort.
 export function programTarget(goal, reference, m) {
   const position = engineOf(goal.programId).positionAt(sessionOf(m).wallElapsed ?? 0);
@@ -98,6 +109,7 @@ export const LAYOUTS = {
       dimmed: isPaused,
       ...centre(goal),
       icon: ICON[goal?.kind ?? 'free'],
+      heart: sessionHeart,
       note: (m) => NOTE[sessionOf(m).status] ?? '',
       action: controlGroup([
         { component: backButton({ onTap: onBack }), visible: (m) => sessionOf(m).status === 'waiting' },
@@ -132,6 +144,7 @@ export const LAYOUTS = {
         return [{ from: 0, to: f, tone: GOAL_TONE[goal.kind] }];
       },
       icon: ICON[goal?.kind ?? 'free'],
+      heart: summaryHeart,
       label: () => 'Séance terminée',
       main: (m) => formatDuration(sessionOf(m).duration),
       note: (m) => (goalReached ? 'Objectif atteint' : sessionOf(m).best500 != null ? `Meilleur 500 m  ${formatPace(sessionOf(m).best500)}` : ''),

@@ -1,9 +1,10 @@
 // UI components. Each factory returns { mount(el), update(model) }:
 //  - mount builds the DOM once inside its zone,
 //  - update only changes texts / attributes (called on every new frame, ~1-2 times per second).
-// model = { values, session, status, sourceLabel }:
+// model = { values, session, status, sourceLabel, heart }:
 //  values  = output of activity.update() (instPace, instPower, strokeRate… null when not rowing),
 //  session = snapshot() of src/session.js (or its summary() on the summary screen),
+//  heart   = null without a watch, else { bpm } (bpm null when the watch is silent),
 //  status  = connection: 'connecting' | 'connected' | 'disconnected'.
 import { ringArcs, splitBarPosition, formatPace } from './format.js';
 
@@ -176,11 +177,13 @@ export function controlGroup(items) {
  *  count(model)   -> optional big line under the main text (programmes: "S2 · 3 / 6")
  *  tone(model)    -> optional phase tone ('work' | 'rest' | 'warm'): colours the main text and tints the screen background
  *  dimmed(model)  -> true greys the main text (paused)
+ *  heart(model)   -> optional heart rate: null (hidden) or { text, off, size: '' | 'sum' }
+ *                    (`off` = no fresh value, greyed ; sizes in styles.css, .ring-hr)
  *  action         -> optional component (e.g. tapButton) under the main text, shown when actionVisible(model)
  *  icon           -> optional { glyph | html, tone } shown at the top centre: the session type (∞ ◔ ↔ or the interval icon, src/ui/icons.js), tone 'free' | 'dur' | 'dist' | 'intv'
  */
-export function ring({ arcs, label, main, note = () => '', count = null, tone = () => null, dimmed = () => false, action = null, actionVisible = () => true, icon = null }) {
-  let root, arcGroup, labelEl, mainEl, noteEl, countEl;
+export function ring({ arcs, label, main, note = () => '', count = null, tone = () => null, dimmed = () => false, heart = () => null, action = null, actionVisible = () => true, icon = null }) {
+  let root, arcGroup, labelEl, mainEl, noteEl, countEl, hrEl, hrText;
   const arcEls = [];
   return {
     mount(el) {
@@ -195,6 +198,12 @@ export function ring({ arcs, label, main, note = () => '', count = null, tone = 
         center.append((countEl = h('div', 'count')));
         root.classList.add('has-count');
       }
+      hrEl = h('div', 'ring-hr');
+      hrEl.hidden = true;
+      const ico = h('i', 'hr-ico', '♥');
+      ico.setAttribute('aria-hidden', 'true');
+      hrEl.append(ico, (hrText = h('span')));
+      center.append(hrEl);
       if (action) {
         const controls = h('div', 'controls');
         action.mount(controls);
@@ -233,6 +242,12 @@ export function ring({ arcs, label, main, note = () => '', count = null, tone = 
       if (count) setText(countEl, count(m));
       for (const t of ['work', 'rest', 'warm']) root.classList.toggle(`t-${t}`, tone(m) === t);
       root.classList.toggle('dimmed', !!dimmed(m));
+      const hr = heart(m);
+      hrEl.hidden = !hr;
+      if (hr) {
+        setAttr(hrEl, 'class', ['ring-hr', hr.size, hr.off && 'hr-off'].filter(Boolean).join(' '));
+        setText(hrText, hr.text);
+      }
       if (action) {
         action.setVisible?.(!!actionVisible(m));
         action.update(m);
@@ -244,7 +259,7 @@ export function ring({ arcs, label, main, note = () => '', count = null, tone = 
 /**
  * Split bar: fixed scale from `slow` (left) to `fast` (right), seconds per 500 m.
  * Cursor = values.instPace (smoothed by the app, src/smooth.js; hidden when null or paused),
- * white diamond = session.avgSplit.
+ * flat white bubble = session.avgSplit.
  * Off scale: stuck to the edge with ◀ / ▶. target(model) -> { from, to } (s/500 m) | null
  * draws a yellow target zone (efforts of a programme).
  */

@@ -56,9 +56,9 @@ h1 { font-size:18px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 14p
 .controls .back { font-size:calc(5*var(--u)); padding:.5em 1.4em; align-self:center; white-space:nowrap; }
 .bar { grid-column:1/-1; margin-top:calc(3*var(--u)); }
 .track-b { position:relative; height:calc(8*var(--u)); border-radius:99px; background:linear-gradient(90deg,#1b2533,#22344a 50%,#1b2533); }
-.avg { position:absolute; top:50%; width:0; height:0; z-index:2; } /* split moyen : losange blanc posé sur la barre, au-dessus du curseur */
-.avg::before { content:""; position:absolute; left:0; top:0; width:calc(5.6*var(--u)); height:calc(5.6*var(--u)); box-sizing:border-box; background:var(--text); border:calc(.6*var(--u)) solid var(--bg); transform:translate(-50%,-50%) rotate(45deg); }
-.cursor { position:absolute; z-index:1; top:50%; width:calc(2.6*var(--u)); height:calc(12*var(--u)); border-radius:calc(.8*var(--u)); background:var(--pace); box-shadow:0 0 calc(2*var(--u)) var(--pace); transform:translate(-50%,-50%); }
+.avg { position:absolute; top:50%; width:0; height:0; z-index:1; } /* split moyen : bulle blanche translucide posée sur la barre, sous le curseur */
+.avg::before { content:""; position:absolute; left:0; top:0; width:calc(10*var(--u)); height:calc(4.8*var(--u)); background:#f3f6fa80; border-radius:99px; transform:translate(-50%,-50%); }
+.cursor { position:absolute; z-index:2; top:50%; width:calc(2.6*var(--u)); height:calc(12*var(--u)); border-radius:calc(.8*var(--u)); background:var(--pace); box-shadow:0 0 calc(2*var(--u)) var(--pace); transform:translate(-50%,-50%); }
 .scale { position:relative; height:calc(5.5*var(--u)); font-size:calc(4.2*var(--u)); color:var(--muted); } .scale span{position:absolute;top:calc(.8*var(--u));transform:translateX(-50%)} .scale span:first-child{transform:none} .scale span:last-child{transform:translateX(-100%)}
 .actions { display:grid; grid-template-columns:repeat(2,14em); justify-content:center; gap:calc(6*var(--u)); font-size:calc(5*var(--u)); }
 .actions div { text-align:center; border-radius:99px; padding:.55em 1em; font-weight:600; }

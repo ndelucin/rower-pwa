@@ -4,6 +4,7 @@
 import { parseRowerData, createRowerState } from './ftms.js';
 import { createSimSource } from './sim.js';
 import { createBleSource, isBleAvailable } from './ble.js';
+import { createHeartRate, createSimWatch, createWatchSource, parseHeartRate } from './hr.js';
 import { LAYOUTS, mountLayout } from './ui/layouts.js';
 import { mountChoice, mountPicker, mountPrograms } from './ui/choice.js';
 import { GOAL_KINDS, isGoalReached, goalExport, validGoal } from './goal.js';
@@ -89,7 +90,7 @@ function scheduleRender() {
   requestAnimationFrame(() => {
     renderPending = false;
     if (!view) return; // backToChoice() ran between the request and the frame
-    view.update({ values: display, session: snapshot, status, sourceLabel, warning: awakeWarning ? 'Écran non maintenu allumé : il peut s’éteindre' : '' });
+    view.update({ values: display, session: snapshot, status, sourceLabel, heart: heartModel(), warning: awakeWarning ? 'Écran non maintenu allumé : il peut s’éteindre' : '' });
   });
 }
 
@@ -141,7 +142,14 @@ toastEl.addEventListener('click', hideToast);
 let link = 'off';
 let linkMessage = '';
 let choice = null; // the mounted choice screen, null while another screen is shown
-const renderChoice = () => choice?.update({ link, message: linkMessage, available: isBleAvailable() });
+// The optional watch: same three states, its own message (shown when the rower has nothing to say).
+let watchSource = null;
+let watch = 'off';
+let watchMessage = '';
+let watchTimer = null;
+const heartRate = createHeartRate();
+const heartModel = () => (watch === 'on' ? { bpm: heartRate.current(Date.now()) } : null);
+const renderChoice = () => choice?.update({ link, watch, bpm: heartModel()?.bpm, message: linkMessage || watchMessage, available: isBleAvailable() });
 const setMessage = (text) => { linkMessage = text; renderChoice(); };
 
 function show(layout) {
@@ -173,6 +181,8 @@ function showChoice() {
     },
     onConnect: startRower,
     onDisconnect: disconnectRower,
+    onWatchConnect: startWatch,
+    onWatchDisconnect: disconnectWatch,
   });
   renderChoice();
   lockLandscape();
@@ -216,7 +226,7 @@ function startProgram(programId) {
 }
 
 // Session over (or abandoned before the first stroke): back to the session choice. The rower stays connected, so
-// that a second session can follow; « ✓ Connecté » is what disconnects it.
+// that a second session can follow; « ✓ Rameur » is what disconnects it.
 function backToChoice() {
   view = null;
   session = null;
@@ -246,6 +256,7 @@ const saveDraft = () => {
 function startSession(label, sessionGoal = null, reference = DEFAULT_REFERENCE) {
   sourceLabel = label;
   linkMessage = '';
+  watchMessage = '';
   goal = sessionGoal;
   rower = createRowerState();
   activity = createActivityFilter();
@@ -326,7 +337,9 @@ function showSummary(summary, { goalReached = false } = {}) {
       const sharing = shareSession(summary, summaryGoal);
       let saved = 'Séance enregistrée.';
       // goalKind (not part of the export): lets the split reference ignore programme sessions (src/target.js).
-      store.saveSession({ ...summary, goalKind: summaryGoal?.kind ?? 'free' })
+      // The heart rate stays on the screen: neither exported (rower-session/1 has no field for it) nor stored.
+      const { avgHr, maxHr, ...kept } = summary;
+      store.saveSession({ ...kept, goalKind: summaryGoal?.kind ?? 'free' })
         .then(() => store.deleteDraft())
         .catch((err) => { saved = 'Enregistrement local impossible.'; logEvent(`enregistrement impossible : ${err.message}`); })
         // Back to the choice right after the local copy: a share sheet that never answers must not freeze the summary.
@@ -365,7 +378,7 @@ function bindSource(src) {
     const now = Date.now();
     values = activity.update(rower.apply(parsed), now);
     if (session) {
-      snapshot = session.update(values, now);
+      snapshot = session.update({ ...values, heartRate: heartModel()?.bpm }, now);
       if (isGoalReached(goal, snapshot)) { finishSession(true); return; } // the goal ends the session by itself
     }
     display = smoother.update(values);
@@ -395,6 +408,12 @@ function startSimulator(scenario, { direct = false } = {}) {
   const mode = params.get('mode');
   sourceLabel = label;
   link = 'on';
+  if (params.has('hr') && watch === 'off') { // ?hr=1, or ?hr=mute: silent after 8 s
+    const sim = createSimWatch({ mute: params.get('hr') === 'mute' });
+    bindWatch(sim);
+    sim.connect();
+    watchReady();
+  }
   if (!direct || mode === 'choice') showChoice();
   else {
     const sessionGoal = goalFromParams(params);
@@ -407,7 +426,7 @@ function startSimulator(scenario, { direct = false } = {}) {
 // Connection button of the choice screen. Any failure shows the same short « S4 non détecté »; the detail goes
 // to the diagnostic journal (window.__rower.events).
 async function startRower() {
-  if (connecting || session || link !== 'off') return; // a second tap while connecting would open a second link (the S4 takes one)
+  if (connecting || session || link !== 'off' || watch === 'searching') return; // a second tap while connecting would open a second link (the S4 takes one)
   connecting = true;
   link = 'searching';
   linkMessage = '';
@@ -432,7 +451,7 @@ async function startRower() {
   }
 }
 
-// « ✓ Connecté »: frees the S4 (it accepts one connection at a time, WaterRower Connect needs it).
+// « ✓ Rameur »: frees the S4 (it accepts one connection at a time, WaterRower Connect needs it).
 function disconnectRower() {
   if (session) return;
   navToken++;
@@ -441,6 +460,58 @@ function disconnectRower() {
   link = 'off';
   linkMessage = '';
   renderChoice();
+}
+
+// ---------- Watch (optional heart rate, src/hr.js) ----------
+function bindWatch(src) {
+  watchSource = src;
+  heartRate.reset();
+  src.addEventListener('log', (e) => { if (src === watchSource) logEvent(`montre : ${e.detail}`); });
+  src.addEventListener('status', (e) => { if (src === watchSource) logEvent(`montre, état : ${e.detail}`); });
+  src.addEventListener('data', (e) => {
+    if (src !== watchSource) return;
+    heartRate.update(parseHeartRate(e.detail), Date.now());
+    refreshHeart();
+  });
+}
+const refreshHeart = () => { renderChoice(); scheduleRender(); };
+function watchReady() {
+  watch = 'on';
+  // A silent watch sends no event at all: look at the age of the value every second.
+  clearInterval(watchTimer);
+  watchTimer = setInterval(refreshHeart, 1000);
+}
+
+async function startWatch() {
+  if (connecting || watch !== 'off') return;
+  const src = createWatchSource();
+  watch = 'searching';
+  linkMessage = '';
+  watchMessage = 'Valide sur la montre';
+  bindWatch(src);
+  renderChoice();
+  try {
+    await src.connect(); // first call of the tap: the device chooser needs the user gesture
+    watchMessage = '';
+    watchReady();
+  } catch (err) {
+    logEvent(`montre, erreur : ${err.name} ${err.message}`);
+    src.disconnect();
+    watchSource = null;
+    watch = 'off';
+    watchMessage = session ? '' : 'Montre non détectée';
+  }
+  refreshHeart();
+}
+
+function disconnectWatch() {
+  clearInterval(watchTimer);
+  const src = watchSource;
+  watchSource = null;
+  watch = 'off';
+  watchMessage = '';
+  src?.disconnect();
+  refreshHeart();
 }
 
 // ---------- Offline start and silent updates (sw.js, docs/PLAN-pwa.md) ----------
