@@ -29,6 +29,7 @@
     </section>
   </div>
   <pre id="log"></pre>
+  <div>version 2 (journal par étape)</div>
 
   <script type="module">
     import { createBleSource } from '../src/ble.js';
@@ -67,17 +68,33 @@
     };
 
     let watch = null;
+    // Each GATT step is logged and limited in time, to see which one blocks.
+    async function step(label, promise, ms = 15000) {
+      log(`montre : ${label}…`);
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`délai de ${ms / 1000} s dépassé à l'étape « ${label} »`)), ms);
+      });
+      try {
+        const result = await Promise.race([promise, timeout]);
+        log(`montre : ${label} OK`);
+        return result;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
     async function attachWatch() {
       hr.set('connecting');
-      const server = await watch.gatt.connect();
-      const service = await server.getPrimaryService(0x180d);
-      const measure = await service.getCharacteristic(0x2a37);
+      const server = await step('connexion GATT', watch.gatt.connect());
+      const service = await step('service FC 0x180D', server.getPrimaryService(0x180d));
+      const measure = await step('mesure 0x2A37', service.getCharacteristic(0x2a37));
       measure.addEventListener('characteristicvaluechanged', (e) => {
         const v = e.target.value;
         const bpm = v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1); // flags bit 0: 16-bit value
         hr.tick(`${bpm} bpm`);
       });
-      await measure.startNotifications();
+      await step('abonnement', measure.startNotifications());
       hr.set('connected');
     }
     $('hr-btn').onclick = async () => {
@@ -88,6 +105,7 @@
         watch.ongattserverdisconnected = () => hr.set('disconnected (retoucher le bouton 2)');
         await attachWatch();
       } catch (err) {
+        watch?.gatt?.disconnect(); // do not leave a half-open link after a timeout
         hr.set(`échec : ${err.name} ${err.message}`);
       }
     };
