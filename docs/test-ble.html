@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test S4 + montre</title>
+  <style>
+    body { margin: 0; padding: 12px; background: #0a0d12; color: #e8edf4; font: 16px system-ui, sans-serif; }
+    .row { display: flex; gap: 12px; }
+    section { flex: 1; border: 1px solid #2a3442; border-radius: 10px; padding: 10px; }
+    button { font: inherit; padding: 10px 14px; border-radius: 8px; border: 0; background: #2f7cf6; color: #fff; }
+    .value { font-size: 40px; margin: 6px 0; }
+    pre { font-size: 12px; white-space: pre-wrap; color: #9aa7b8; }
+  </style>
+</head>
+<body>
+  <!-- Throwaway test page: can Chrome hold the S4 (FTMS) and a heart rate sensor (0x180D) at the same time?
+       Nothing is recorded or sent. Uses the app's own ble.js for the rower. -->
+  <div class="row">
+    <section>
+      <button id="rower-btn">1. Connecter le rameur</button>
+      <div class="value" id="rower-value">--</div>
+      <div id="rower-state">non connecté</div>
+    </section>
+    <section>
+      <button id="hr-btn">2. Connecter la montre</button>
+      <div class="value" id="hr-value">--</div>
+      <div id="hr-state">non connectée</div>
+    </section>
+  </div>
+  <pre id="log"></pre>
+
+  <script type="module">
+    import { createBleSource } from '../src/ble.js';
+    import { parseRowerData, createRowerState } from '../src/ftms.js';
+    import { createKeepAwake } from '../src/wakelock.js';
+
+    const $ = (id) => document.getElementById(id);
+    const log = (msg) => { $('log').textContent = `${new Date().toLocaleTimeString('fr-FR')}  ${msg}\n` + $('log').textContent; };
+    const awake = createKeepAwake();
+
+    function stream(prefix) {
+      const s = { state: $(`${prefix}-state`).textContent, count: 0, last: 0 };
+      s.render = () => {
+        const age = s.last ? `, dernière il y a ${Math.round((Date.now() - s.last) / 1000)} s` : '';
+        $(`${prefix}-state`).textContent = `${s.state} · ${s.count} trames${age}`;
+      };
+      s.tick = (text) => { s.count += 1; s.last = Date.now(); $(`${prefix}-value`).textContent = text; s.render(); };
+      s.set = (state) => { s.state = state; log(`${prefix} : ${state}`); s.render(); };
+      return s;
+    }
+    const rower = stream('rower');
+    const hr = stream('hr');
+    setInterval(() => { rower.render(); hr.render(); }, 1000);
+
+    const source = createBleSource();
+    const merged = createRowerState();
+    source.addEventListener('status', (e) => rower.set(e.detail));
+    source.addEventListener('log', (e) => log(`rameur : ${e.detail}`));
+    source.addEventListener('data', (e) => {
+      const f = merged.apply(parseRowerData(e.detail));
+      rower.tick(`${f.totalDistance ?? '--'} m · ${f.instPower ?? '--'} W`);
+    });
+    $('rower-btn').onclick = () => {
+      awake.start();
+      source.connect().catch((err) => log(`rameur : ${err.name} ${err.message}`));
+    };
+
+    let watch = null;
+    async function attachWatch() {
+      hr.set('connecting');
+      const server = await watch.gatt.connect();
+      const service = await server.getPrimaryService(0x180d);
+      const measure = await service.getCharacteristic(0x2a37);
+      measure.addEventListener('characteristicvaluechanged', (e) => {
+        const v = e.target.value;
+        const bpm = v.getUint8(0) & 1 ? v.getUint16(1, true) : v.getUint8(1); // flags bit 0: 16-bit value
+        hr.tick(`${bpm} bpm`);
+      });
+      await measure.startNotifications();
+      hr.set('connected');
+    }
+    $('hr-btn').onclick = async () => {
+      awake.start();
+      try {
+        watch = await navigator.bluetooth.requestDevice({ filters: [{ services: [0x180d] }] });
+        log(`montre choisie : ${watch.name}`);
+        watch.ongattserverdisconnected = () => hr.set('disconnected (retoucher le bouton 2)');
+        await attachWatch();
+      } catch (err) {
+        hr.set(`échec : ${err.name} ${err.message}`);
+      }
+    };
+  </script>
+</body>
+</html>

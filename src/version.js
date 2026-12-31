@@ -1,6 +1,6 @@
 // Build stamp shown discreetly on the start screen, to know which version runs on the phone.
 // Rewritten by scripts/stamp-version.js before each commit: do not edit by hand.
-export const BUILD = { number: 53, at: '2026-12-28T15:58:34.794Z' };
+export const BUILD = { number: 54, at: '2026-12-31T09:18:06.059Z' };
 
 /** "build 14 · 15/11 21:34" (local time of the device). */
 export function formatBuild({ number, at }, locale = 'fr-FR') {
